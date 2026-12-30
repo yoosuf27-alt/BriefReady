@@ -10,6 +10,6 @@ services:
       - key: ADAPTION_API_KEY
         sync: false
       - key: ADAPTION_MODEL
-        value: glm-5.3-flash
+        value: gemma-4-26b-a4b-it
       - key: PYTHON_VERSION
         value: "3.12.8"

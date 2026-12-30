@@ -16,7 +16,7 @@ Tests: `python -m unittest tests.test_analyzer`
 New > Web Service > this repository.
 Build: `pip install -r requirements.txt`
 Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-Environment: `ADAPTION_API_KEY`, `ADAPTION_MODEL=glm-5.3-flash`, `PYTHON_VERSION=3.12.8`
+Environment: `ADAPTION_API_KEY`, `ADAPTION_MODEL=gemma-4-26b-a4b-it`, `PYTHON_VERSION=3.12.8`
 
 ## Architecture
 React page -> FastAPI (`main.py`) -> Adaption Responses API -> validation (`analyzer.py`) -> page
@@ -26,13 +26,15 @@ Main decisions:
   and curly quotes ignored). Otherwise the item is shown as Missing with a warning.
 - The brief and checklist are built by code from verified Confirmed findings only.
 - A vague word on its own can never be Confirmed.
+- Rules (not the AI) move mentioned-but-unsettled items to Unclear and add common gaps such as
+  payment method and sign-off.
 - The built front end (`static/app.js`) is committed, so hosting needs Python only.
   To rebuild: `npx esbuild frontend/App.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=static/app.js`
-  (needs `react` and `react-dom`).
+  (needs `react`, `react-dom` and `react-icons`).
 
 ## Models, libraries and services
-- Adaption AI, model `glm-5.3-flash` (Python SDK `adaption`)
-- FastAPI, Uvicorn, Pydantic, React, esbuild
+- Adaption AI, model `gemma-4-26b-a4b-it` (Python SDK `adaption`)
+- FastAPI, Uvicorn, Pydantic, React, Lucide icons (via `react-icons`), esbuild
 - Hosting: Render
 - No datasets, templates or database
 
@@ -47,6 +49,6 @@ sent to Adaption for analysis and is subject to Adaption's data policy.
 ## Known limitations
 - A quote check proves the phrase exists, not that the AI read it correctly. Labels and
   questions need human review.
-- One request at a time; edits are lost on page reload.
+- One request at a time; edits are kept in the browser tab only.
 - Rate limit is per IP and held in memory.
 - Free hosting sleeps when idle, so the first visit is slow.

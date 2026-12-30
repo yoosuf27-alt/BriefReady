@@ -40,13 +40,29 @@ class Tests(unittest.TestCase):
     def test_questions_sorted_by_priority(self):
         result = analyze(TEXT, reply([finding("missing", "")], [{"priority": "low", "text": "b"},
                                                               {"priority": "high", "text": "a"}]))
-        self.assertEqual([q["text"] for q in result["questions"]], ["a", "b"])
+        texts = [q["text"] for q in result["questions"]]
+        self.assertLess(texts.index("a"), texts.index("b"))
 
     def test_bad_output_is_retried_then_fails(self):
         calls = []
         with self.assertRaises(AnalysisError):
             analyze(TEXT, lambda p: calls.append(p) or "not json")
         self.assertEqual(len(calls), 2)
+
+    def test_mentioned_items_are_unclear_not_missing(self):
+        text = "We need a website quickly. We'll send photos later."
+        result = analyze(text, reply([finding("missing", "", "deadline", "date"),
+                                      finding("missing", "", "photos", "deliverable")]))
+        got = {f["label"]: (f["status"], f["quote"]) for f in result["findings"]}
+        self.assertEqual(got["deadline"], ("unclear", "quickly"))
+        self.assertEqual(got["photos"], ("unclear", "We'll send photos later"))
+
+    def test_standard_gaps_are_added_with_questions(self):
+        result = analyze(TEXT, reply([finding("confirmed", "order online")]))
+        labels = [f["label"] for f in result["findings"] if f["status"] == "missing"]
+        self.assertIn("Payment method", labels)
+        self.assertIn("Budget", labels)
+        self.assertTrue(any("pay" in q["text"] for q in result["questions"]))
 
     def test_input_limits(self):
         for bad in ("", "short", "x" * 8001):
