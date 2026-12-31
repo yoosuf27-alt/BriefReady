@@ -3,14 +3,10 @@ import { createRoot } from "react-dom/client";
 import {
   LuMessageSquareText, LuListChecks, LuFileText, LuSquareCheckBig, LuCircleHelp, LuSparkles, LuCopy,
   LuRotateCcw, LuPlus, LuTrash2, LuCircleCheck, LuTriangleAlert, LuCircleDashed, LuLayoutGrid, LuTable,
-  LuLoaderCircle, LuArrowRight, LuArrowLeft, LuCheck,
+  LuArrowRight, LuArrowLeft, LuCheck, LuWandSparkles, LuDownload, LuSend, LuBot, LuHouse,
 } from "react-icons/lu";
+import Home, { EXAMPLES } from "./Home.jsx";
 
-const EXAMPLES = [
-  ["Bakery website", "Hi! We need a modern website for our bakery, quickly. It should show our menu and let people order online. It must look good on phones too. We'll send photos later. Budget is flexible."],
-  ["Gym app", "Can you make a simple app for our gym ASAP? Members should see class timings and book a slot. My cousin will design the logo."],
-  ["Event poster", "Need a nice poster and some social media posts for our college fest on 12 February. Keep it professional. We have around 3000 rupees."],
-];
 const STATES = [
   ["confirmed", "Confirmed", LuCircleCheck],
   ["unclear", "Unclear", LuTriangleAlert],
@@ -23,6 +19,7 @@ const VIEWS = [
   ["brief", "Brief", LuFileText],
   ["checklist", "Checklist", LuSquareCheckBig],
   ["questions", "Questions", LuCircleHelp],
+  ["output", "Corrected output", LuWandSparkles],
 ];
 const KEY = "briefready-draft";
 
@@ -73,7 +70,36 @@ async function copy(value) {
 
 const rowsFor = value => value.split("\n").reduce((n, line) => n + Math.ceil((line.length + 1) / 36), 0);
 
-function Results({ saved, onReset }) {
+const TBC = "To be confirmed";
+
+/* Built only from the brief, the checklist and the answers the user typed. No new AI call. */
+function correctedOutput(data, brief, checklist, questions) {
+  const clean = value => value.replace(/ \(client: ".*?"\)/g, "");
+  const list = value => clean(value).split("\n").filter(Boolean).map(line => `- ${line}`).join("\n");
+  const known = brief.filter(b => b.value.trim() && b.value !== TBC).map(b => ({ title: b.name, body: list(b.value) }));
+  const answered = questions.filter(q => q.text.trim() && q.answer?.trim());
+  const open = questions.filter(q => q.text.trim() && !q.answer?.trim());
+  const sections = [...known];
+  if (answered.length) sections.push({ title: "Client's answers", body: answered.map(q => `- ${q.text}\n  Answer: ${q.answer.trim()}`).join("\n") });
+  const tasks = checklist.filter(c => c.text.trim());
+  if (tasks.length) sections.push({ title: "Checklist", body: tasks.map(c => `[${c.done ? "x" : " "}] ${c.text}`).join("\n") });
+  const pending = [
+    ...brief.filter(b => b.value === TBC || !b.value.trim()).map(b => `- ${b.name}: to be confirmed`),
+    ...open.map(q => `- ${q.text}`),
+  ];
+  if (pending.length) sections.push({ title: "Still open", body: pending.join("\n"), open: true });
+  const text = "CORRECTED PROJECT REQUEST\n\n" + sections.map(s => `${s.title}:\n${s.body}`).join("\n\n");
+  return { sections, text, answered: answered.length, total: answered.length + open.length };
+}
+
+function download(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: "BriefReady-corrected-request.txt" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Results({ saved, onReset, onHome }) {
   const { data } = saved;
   const [view, setView] = useState("message");
   const [brief, setBrief] = useState(saved.brief);
@@ -98,6 +124,7 @@ function Results({ saved, onReset }) {
   const add = (setter, item) => setter(list => [...list, { ...item, id: Date.now() }]);
   const go = next => { setView(next); window.scrollTo(0, 0); };
   const showQuote = quote => { setActive(quote); go("message"); };
+  const output = correctedOutput(data, brief, checklist, questions);
   const shown = data.findings.filter(f => filter === "all" || f.status === filter);
   const picked = data.findings.filter(f => f.quote && f.quote === active);
   const index = VIEWS.findIndex(v => v[0] === view);
@@ -105,7 +132,7 @@ function Results({ saved, onReset }) {
   return (
     <div className="shell">
       <nav aria-label="Brief sections">
-        <div className="brand"><LuSparkles aria-hidden="true" /> BriefReady</div>
+        <button className="brand" onClick={onHome}><LuSparkles aria-hidden="true" /> BriefReady</button>
         {VIEWS.map(([id, name, Icon]) => (
           <button key={id} className="navitem" aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
             <Icon aria-hidden="true" /><span>{name}</span>
@@ -119,7 +146,7 @@ function Results({ saved, onReset }) {
 
       <main>
         <div className="mobilebar">
-          <strong>BriefReady</strong>
+          <button className="brand" aria-label="Home" onClick={onHome}><LuHouse aria-hidden="true" /> BriefReady</button>
           <button className="btn ghost" onClick={onReset}><LuRotateCcw aria-hidden="true" /> New</button>
           <button className="btn" onClick={() => doCopy("everything", [briefText(), checklistText(), questionText()].join("\n\n"))}><LuCopy aria-hidden="true" /> Copy all</button>
         </div>
@@ -237,9 +264,29 @@ function Results({ saved, onReset }) {
                 </select>
                 <button className="icon" aria-label="Delete question" onClick={() => remove(setQuestions, q.id)}><LuTrash2 aria-hidden="true" /></button>
                 <textarea aria-label="Question" rows={rowsFor(q.text)} value={q.text} onChange={e => edit(setQuestions, q.id, { text: e.target.value })} />
+                <input type="text" className="answer" aria-label={`Client's answer to: ${q.text}`} placeholder="Type the client's answer here" value={q.answer || ""} onChange={e => edit(setQuestions, q.id, { answer: e.target.value })} />
               </div>
             ))}
             <button className="btn ghost" onClick={() => add(setQuestions, { priority: "medium", text: "" })}><LuPlus aria-hidden="true" /> Add question</button>
+          </section>
+        )}
+
+        {view === "output" && (
+          <section className="panel">
+            <div className="head"><h2>Corrected output</h2>
+              <div className="actions">
+                <button className="btn" onClick={() => doCopy("the corrected output", output.text)}><LuCopy aria-hidden="true" /> Copy</button>
+                <button className="btn ghost" onClick={() => download(output.text)}><LuDownload aria-hidden="true" /> Download</button>
+              </div></div>
+            <p className="hint">Updates as you edit. {output.answered} of {output.total} questions answered.</p>
+            <progress max={output.total || 1} value={output.answered} aria-label="Questions answered" />
+            {output.answered < output.total && <button className="btn ghost" onClick={() => go("questions")}>Add the client's answers <LuArrowRight aria-hidden="true" /></button>}
+            <div className="compare">
+              <article className="before"><h3>Before: the client's message</h3><p>{data.request}</p></article>
+              <article className="after"><h3>After: corrected request</h3>
+                {output.sections.map(s => <div key={s.title} className={s.open ? "open" : ""}><h4>{s.title}</h4><p>{s.body}</p></div>)}
+              </article>
+            </div>
           </section>
         )}
 
@@ -253,8 +300,8 @@ function Results({ saved, onReset }) {
   );
 }
 
-function Start({ onDone }) {
-  const [text, setText] = useState("");
+function Start({ initial, onDone, onHome }) {
+  const [text, setText] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -265,6 +312,8 @@ function Start({ onDone }) {
     const t = setInterval(() => setSeconds(s => s + 1), 1000);
     return () => clearInterval(t);
   }, [busy]);
+
+  const ready = text.trim().length >= 20 && !busy;
 
   async function analyse() {
     setError("");
@@ -282,7 +331,7 @@ function Start({ onDone }) {
         data: body,
         brief: body.brief,
         checklist: body.checklist.map((t, id) => ({ id, text: t, done: false })),
-        questions: body.questions.map((q, id) => ({ ...q, id })),
+        questions: body.questions.map((q, id) => ({ ...q, id, answer: "" })),
       });
     } catch (e) {
       setError(e.name === "TimeoutError" || e instanceof TypeError || e instanceof SyntaxError
@@ -293,42 +342,73 @@ function Start({ onDone }) {
   }
 
   return (
-    <main className="start">
-      <header>
-        <div className="brand"><LuSparkles aria-hidden="true" /> BriefReady</div>
-        <h1>Find the gaps in a client request before you start work</h1>
-        <p>Paste the message. You get a draft brief, what is still unclear, and the questions to ask.</p>
+    <main className="chat">
+      <div className="aurora" aria-hidden="true"><b /><b /><b /></div>
+      <header className="topbar">
+        <button className="brand" onClick={onHome}><LuSparkles aria-hidden="true" /> BriefReady</button>
+        <button className="btn ghost" onClick={onHome}><LuHouse aria-hidden="true" /> Home</button>
       </header>
-      <section className="panel">
-        <label htmlFor="request">Client's request</label>
-        <textarea id="request" rows="7" maxLength="8000" value={text} onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && text.trim().length >= 20 && !busy) analyse(); }}
-          placeholder="Build a modern website quickly…" />
-        <p className="hint">{text.length} of 8000 characters. The text is sent to Adaption AI, so leave out private data.</p>
+      <div className="thread">
+        <div className="msg ai"><span className="avatar"><LuBot aria-hidden="true" /></span>
+          <p className="bubble">Paste your client's message below. I will sort what is confirmed, unclear and missing, then draft the questions to ask.</p></div>
+        {busy && <>
+          <div className="msg me"><p className="bubble">{text}</p></div>
+          <div className="msg ai" role="status"><span className="avatar thinking"><LuBot aria-hidden="true" /></span>
+            <div className="bubble">
+              <span className="dots" aria-hidden="true"><i /><i /><i /></span>
+              <ol className="steps">{STEPS.map((s, i) => <li key={s} className={seconds >= i * 6 ? "on" : ""}>{s}</li>)}</ol>
+              {seconds > 15 && <p className="hint">Still working. The first request after a quiet period can take about a minute.</p>}
+            </div></div>
+        </>}
+        {error && <div className="msg ai" role="alert"><span className="avatar"><LuTriangleAlert aria-hidden="true" /></span><p className="bubble error">{error}</p></div>}
+      </div>
+      {!busy && (
         <div className="chips">
-          <span>Try an example:</span>
-          {EXAMPLES.map(([name, value]) => <button key={name} disabled={busy} onClick={() => setText(value)}>{name}</button>)}
+          {EXAMPLES.slice(0, 4).map(([name, , Icon, value]) => <button key={name} onClick={() => setText(value)}><Icon aria-hidden="true" /> {name}</button>)}
         </div>
-        <button className="btn big" disabled={busy || text.trim().length < 20} onClick={analyse}>
-          {busy ? <><LuLoaderCircle className="spin" aria-hidden="true" /> Analysing</> : <>Analyse request <LuArrowRight aria-hidden="true" /></>}
-        </button>
-        {busy && (
-          <div role="status">
-            <ol className="steps">{STEPS.map((s, i) => <li key={s} className={seconds >= i * 6 ? "on" : ""}>{s}</li>)}</ol>
-            {seconds > 15 && <p className="hint">Still working. The first request after a quiet period can take about a minute.</p>}
-          </div>
-        )}
-        {error && <p className="error" role="alert"><LuTriangleAlert aria-hidden="true" /> {error}</p>}
-      </section>
+      )}
+      <div className={`composer${busy ? " working" : ""}`}>
+        <label className="sr" htmlFor="request">Client's request</label>
+        <textarea id="request" rows="3" maxLength="8000" value={text} disabled={busy} onChange={e => setText(e.target.value)}
+          onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && ready) analyse(); }}
+          placeholder="Paste the client's request…" />
+        <button className="send" disabled={!ready} onClick={analyse} aria-label="Analyse request"><LuSend aria-hidden="true" /></button>
+      </div>
+      <p className="hint center">{text.length} of 8000 characters (at least 20). Sent to Adaption AI, so leave out private data.</p>
     </main>
   );
 }
 
 function App() {
   const [saved, setSaved] = useState(store.load);
+  const [page, setPage] = useState(location.hash === "#app" ? "app" : "home");
+  const [initial, setInitial] = useState("");
+
+  useEffect(() => {
+    const sync = () => setPage(location.hash === "#app" ? "app" : "home");
+    addEventListener("hashchange", sync);
+    return () => removeEventListener("hashchange", sync);
+  }, []);
+
+  const start = text => {
+    // Picking an example replaces an old draft only after the user agrees.
+    if (text && saved) {
+      if (!confirm("Replace your current brief with this example?")) text = "";
+      else { store.save(null); setSaved(null); }
+    }
+    setInitial(text);
+    setPage("app");
+    location.hash = "app";
+    window.scrollTo(0, 0);
+  };
+  const home = () => { setPage("home"); history.pushState("", "", location.pathname); window.scrollTo(0, 0); };
+
+  useEffect(() => { const back = () => setPage(location.hash === "#app" ? "app" : "home"); addEventListener("popstate", back); return () => removeEventListener("popstate", back); }, []);
+
+  if (page === "home") return <Home onStart={start} />;
   return saved
-    ? <Results saved={saved} onReset={() => { if (confirm("Discard this brief and start again?")) { store.save(null); setSaved(null); } }} />
-    : <Start onDone={setSaved} />;
+    ? <Results saved={saved} onHome={home} onReset={() => { if (confirm("Discard this brief and start again?")) { store.save(null); setInitial(""); setSaved(null); } }} />
+    : <Start initial={initial} onDone={setSaved} onHome={home} />;
 }
 
 createRoot(document.getElementById("root")).render(<App />);

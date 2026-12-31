@@ -4,6 +4,12 @@ Turns one vague client request into an editable draft brief that separates what 
 Confirmed, Unclear and Missing. Built for HackTheFuture Hackathon, Round 2.
 Team davuthmohammadali.250046.
 
+## Features
+- Home page with an animated example and sample requests
+- Chat-style input, findings with quotes, editable brief, checklist and client questions
+- Corrected output: the brief plus the client's typed answers, with open points listed.
+  It is assembled in the browser, with no extra AI call. Copy or download it.
+
 ## Run locally
     pip install -r requirements.txt
     export ADAPTION_API_KEY=your-key      # never commit it
